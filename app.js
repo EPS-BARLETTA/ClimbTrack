@@ -121,7 +121,7 @@
     // Reprise d'une séance commencée sur l'ancienne version (clé ct_seance)
     var oldS = load("ct_seance", null);
     if (oldS && typeof oldS === "object") {
-      if (Array.isArray(oldS.bloc)) seance.bloc = oldS.bloc.filter(function (b) { return b && b.c && b.n; });
+      if (Array.isArray(oldS.bloc)) seance.bloc = oldS.bloc.filter(function (b) { return b && b.c; });
       if (Array.isArray(oldS.difficulte)) seance.difficulte = oldS.difficulte.filter(function (d) { return d && d.cotation; });
       if (oldS.vitesse && Array.isArray(oldS.vitesse.essais)) seance.vitesse = oldS.vitesse.essais.filter(Boolean);
       if (seance.bloc.length || seance.difficulte.length || seance.vitesse.length) store(KEY_SEANCE, seance);
@@ -268,15 +268,22 @@
   });
 
   function addBloc() {
-    var n = parseInt($("bloc-num").value, 10);
-    if (!n || n < 1) { toast("Tape le numéro du bloc.", true); $("bloc-num").focus(); return; }
-    var dup = seance.bloc.some(function (b) { return b.c === blocColor && b.n === n; });
-    if (dup && !confirm("Le bloc " + COLOR_BY_ID[blocColor].label + " n°" + n + " est déjà dans ta liste. L'ajouter encore ?")) return;
-    seance.bloc.push({ c: blocColor, n: n, lvl: COLOR_BY_ID[blocColor].lvl });
+    // Le numéro est facultatif (les numéros changent souvent) : seule la couleur compte.
+    var raw = $("bloc-num").value.trim();
+    var n = raw ? parseInt(raw, 10) : null;
+    if (raw && (!n || n < 1)) { toast("Numéro invalide (ou laisse vide).", true); $("bloc-num").focus(); return; }
+    var label = COLOR_BY_ID[blocColor].label + (n ? " n°" + n : "");
+    if (n) {
+      var dup = seance.bloc.some(function (b) { return b.c === blocColor && b.n === n; });
+      if (dup && !confirm("Le bloc " + label + " est déjà dans ta liste. L'ajouter encore ?")) return;
+    }
+    var entry = { c: blocColor, lvl: COLOR_BY_ID[blocColor].lvl };
+    if (n) entry.n = n;
+    seance.bloc.push(entry);
     saveSeance();
     $("bloc-num").value = "";
     renderBlocList();
-    toast("✅ Bloc " + COLOR_BY_ID[blocColor].label + " n°" + n + " ajouté");
+    toast("✅ Bloc " + label + " ajouté");
   }
   $("bloc-add").addEventListener("click", addBloc);
   $("bloc-num").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); addBloc(); } });
@@ -288,7 +295,7 @@
     $("bloc-list").innerHTML = list.map(function (b, i) {
       var c = COLOR_BY_ID[b.c] || { label: b.c, dot: "#999" };
       return '<span class="chip"><span class="dot" style="background:' + c.dot + '"></span>' + esc(c.label) +
-        " n°" + esc(b.n) + '<button class="x" data-del-bloc="' + i + '" aria-label="Retirer">✕</button></span>';
+        (b.n ? " n°" + esc(b.n) : "") + '<button class="x" data-del-bloc="' + i + '" aria-label="Retirer">✕</button></span>';
     }).join("");
   }
   $("bloc-list").addEventListener("click", function (e) {
@@ -509,7 +516,7 @@
   }
   function buildQrObject() {
     var obj = { nom: identite.nom, prenom: identite.prenom, classe: identite.classe };
-    seance.bloc.forEach(function (b, i) { obj["bloc_" + (i + 1)] = b.c + " R" + b.n; });
+    seance.bloc.forEach(function (b, i) { obj["bloc_" + (i + 1)] = b.c + (b.n ? " R" + b.n : ""); });
     seance.difficulte.forEach(function (d, i) { obj["difficulte_" + (i + 1)] = diffCode(d); });
     var best = bestRun();
     if (best) obj.vitesse = best;
@@ -537,6 +544,11 @@
   /* =========================================================
    * FIN DE SÉANCE
    * ======================================================= */
+  // « 3 blocs (n° 4, 7) » : nombre de blocs de la couleur + numéros saisis, s'il y en a
+  function blocColorSummary(nums) {
+    var withNum = nums.filter(Boolean);
+    return nums.length + " bloc" + (nums.length > 1 ? "s" : "") + (withNum.length ? " (n° " + withNum.join(", ") + ")" : "");
+  }
   function recapHtml() {
     var h = "";
     var nb = seance.bloc.length, nd = seance.difficulte.length, nv = seance.vitesse.length;
@@ -545,7 +557,7 @@
       var byColor = {};
       seance.bloc.forEach(function (b) { (byColor[b.c] = byColor[b.c] || []).push(b.n); });
       COLORS.forEach(function (c) {
-        if (byColor[c.id]) h += "<p>" + c.label + " : n° " + byColor[c.id].join(", ") + "</p>";
+        if (byColor[c.id]) h += "<p>" + c.label + " : " + blocColorSummary(byColor[c.id]) + "</p>";
       });
     } else h += "<p>—</p>";
     h += "</section>";
@@ -682,7 +694,7 @@
       var byColor = {};
       seance.bloc.forEach(function (b) { (byColor[b.c] = byColor[b.c] || []).push(b.n); });
       COLORS.forEach(function (c) {
-        if (byColor[c.id]) L.push("• " + c.label + " (" + c.txt + ") : n° " + byColor[c.id].join(", "));
+        if (byColor[c.id]) L.push("• " + c.label + " (" + c.txt + ") : " + blocColorSummary(byColor[c.id]));
       });
     }
     if (seance.difficulte.length) {
