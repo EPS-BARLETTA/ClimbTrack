@@ -747,18 +747,46 @@
 
   function markCarnet() { seance.carnetAt = new Date().toISOString(); saveSeance(); }
 
+  // Copie synchrone (marche même quand l'API presse-papiers est refusée). Le champ
+  // temporaire est placé DANS la boîte de dialogue : une <dialog> modale rend le
+  // reste de la page inerte, et une sélection hors de la boîte ne copie rien.
+  function copySync(text, host) {
+    var ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.cssText = "position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;font-size:16px";
+    (host || document.body).appendChild(ta);
+    var ok = false;
+    try {
+      ta.focus();
+      ta.select();
+      ta.setSelectionRange(0, text.length);
+      ok = document.execCommand("copy");
+    } catch (e) { ok = false; }
+    ta.remove();
+    return ok;
+  }
+
   $("carnet-open").addEventListener("click", function () {
-    markCarnet();
     var text = carnetText();
-    var opened = window.open(CARNET_URL, "_blank");
-    var done = function (ok) {
-      toast(ok ? "📋 Résultats copiés : colle-les dans ta séance du carnet." : "Copie impossible : utilise « Je n'ai pas ma tablette ».", !ok);
-    };
+    // 1) COPIER d'abord, tant que ClimbTrack a encore le focus. Avant, le carnet
+    //    s'ouvrait en premier : la page perdait le focus et le navigateur
+    //    refusait la copie → l'élève n'avait rien à coller.
+    var ok = copySync(text, $("carnet-dialog"));
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(false); });
-    } else done(false);
-    if (!opened) location.href = CARNET_URL;
+      navigator.clipboard.writeText(text).catch(function () {});
+      ok = true; // l'une des deux copies suffit
+    }
+    if (!ok) {
+      toast("Copie impossible : utilise « Je n'ai pas ma tablette » (fichier).", true);
+      return; // on n'ouvre pas le carnet : l'élève n'aurait rien à coller
+    }
+    markCarnet();
+    toast("📋 Résultats copiés : colle-les dans ta séance du carnet.");
     closeDialog("carnet-dialog");
+    // 2) PUIS ouvrir le carnet
+    var opened = window.open(CARNET_URL, "_blank");
+    if (!opened) setTimeout(function () { location.href = CARNET_URL; }, 600);
   });
 
   $("carnet-file").addEventListener("click", function () {
